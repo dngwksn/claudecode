@@ -62,6 +62,8 @@ const game = new Phaser.Game(config);
 
 let playerPokemon;
 let enemyPokemon;
+let playerSprite;
+let enemySprite;
 let battleText;
 let battleLog = [];
 let playerHpText;
@@ -95,7 +97,7 @@ function create() {
     enemyPokemon = JSON.parse(JSON.stringify(pokemonData[enemyType]));
 
     // 적 포켓몬 (위쪽)
-    const enemySprite = this.add.circle(600, 200, 50, enemyPokemon.color);
+    enemySprite = this.add.circle(600, 200, 50, enemyPokemon.color);
     this.add.text(600, 280, enemyPokemon.name, {
         fontSize: '24px',
         color: '#000',
@@ -112,7 +114,7 @@ function create() {
     });
 
     // 플레이어 포켓몬 (아래쪽)
-    const playerSprite = this.add.circle(200, 400, 50, playerPokemon.color);
+    playerSprite = this.add.circle(200, 400, 50, playerPokemon.color);
     this.add.text(200, 480, playerPokemon.name, {
         fontSize: '24px',
         color: '#000',
@@ -177,10 +179,18 @@ function create() {
 function playerAttack(move, scene) {
     battleInProgress = true;
 
-    const damage = calculateDamage(playerPokemon, enemyPokemon, move);
+    const result = calculateDamage(playerPokemon, enemyPokemon, move);
+    const damage = result.damage;
+    const isCritical = result.isCritical;
+
     enemyPokemon.hp = Math.max(0, enemyPokemon.hp - damage);
 
-    updateBattleText(`${playerPokemon.name}의 ${move.name}! ${damage} 데미지!`, scene);
+    // 적 포켓몬 흔들림 효과
+    shakeSprite(enemySprite, scene, isCritical);
+
+    // 크리티컬 메시지
+    const criticalText = isCritical ? ' 급소에 맞았다!' : '';
+    updateBattleText(`${playerPokemon.name}의 ${move.name}! ${damage} 데미지!${criticalText}`, scene);
     updateHpBars(scene);
 
     scene.time.delayedCall(1500, () => {
@@ -198,10 +208,18 @@ function playerAttack(move, scene) {
 
 function enemyAttack(scene) {
     const move = Phaser.Math.RND.pick(enemyPokemon.moves);
-    const damage = calculateDamage(enemyPokemon, playerPokemon, move);
+    const result = calculateDamage(enemyPokemon, playerPokemon, move);
+    const damage = result.damage;
+    const isCritical = result.isCritical;
+
     playerPokemon.hp = Math.max(0, playerPokemon.hp - damage);
 
-    updateBattleText(`${enemyPokemon.name}의 ${move.name}! ${damage} 데미지!`, scene);
+    // 플레이어 포켓몬 흔들림 효과
+    shakeSprite(playerSprite, scene, isCritical);
+
+    // 크리티컬 메시지
+    const criticalText = isCritical ? ' 급소에 맞았다!' : '';
+    updateBattleText(`${enemyPokemon.name}의 ${move.name}! ${damage} 데미지!${criticalText}`, scene);
     updateHpBars(scene);
 
     scene.time.delayedCall(1500, () => {
@@ -220,10 +238,47 @@ function enemyAttack(scene) {
 
 function calculateDamage(attacker, defender, move) {
     const randomFactor = 0.85 + Math.random() * 0.15;
-    const damage = Math.floor(
+    const isCritical = Math.random() < 0.2; // 20% 크리티컬 확률
+
+    let damage = Math.floor(
         ((attacker.attack * move.power) / defender.defense) * randomFactor
     );
-    return Math.max(1, damage);
+
+    if (isCritical) {
+        damage = Math.floor(damage * 1.75); // 크리티컬시 1.75배 데미지
+    }
+
+    return {
+        damage: Math.max(1, damage),
+        isCritical: isCritical
+    };
+}
+
+function shakeSprite(sprite, scene, isCritical) {
+    const originalX = sprite.x;
+    const originalY = sprite.y;
+    const shakeIntensity = isCritical ? 15 : 8; // 크리티컬시 더 강하게 흔들림
+    const shakeDuration = isCritical ? 400 : 250; // 크리티컬시 더 오래 흔들림
+    const shakeCount = isCritical ? 8 : 5;
+    const shakeInterval = shakeDuration / shakeCount;
+
+    let currentShake = 0;
+
+    const shakeTimer = scene.time.addEvent({
+        delay: shakeInterval,
+        callback: () => {
+            if (currentShake < shakeCount) {
+                const offsetX = (Math.random() - 0.5) * shakeIntensity;
+                const offsetY = (Math.random() - 0.5) * shakeIntensity;
+                sprite.setPosition(originalX + offsetX, originalY + offsetY);
+                currentShake++;
+            } else {
+                sprite.setPosition(originalX, originalY);
+                shakeTimer.remove();
+            }
+        },
+        loop: true
+    });
 }
 
 function updateHpBars(scene) {
